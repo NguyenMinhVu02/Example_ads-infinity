@@ -95,8 +95,8 @@
 │                                ▼                                         │
 │  ┌───────────────────────────────────────────────────────────────────┐  │
 │  │ 4. User Click Chọn Ngôn Ngữ                                       │  │
-│  │    - Hủy observe `nativeLanguageAdLive`                           │  │
-│  │    - Đăng ký observe & hiển thị `nativeLanguageClickAdLive`        │  │
+│  │    - Native click đã về → thay native đầu, render 1 lần           │  │
+│  │    - Native click chưa về / lỗi → giữ native đầu                   │  │
 │  │    - Kích hoạt delay hiển thị nút Done (Done button)              │  │
 │  └───────────────────────────────────────────────────────────────────┘  │
 │                                │                                         │
@@ -366,8 +366,8 @@
   - Khi có quảng cáo trả về (non-null), gọi `populateNativeAdView(...)` để đưa quảng cáo vào container `flAds` và ẩn shimmer.
   - Nếu null hoặc mất mạng, ẩn toàn bộ `flAds`.
 - Khi người dùng chạm vào một dòng ngôn ngữ trong danh sách:
-  - Hủy theo dõi `nativeLanguageAdLive`.
-  - Đăng ký theo dõi `AdsManager.nativeLanguageClickAdLive`. Nếu có ad click sẵn sàng, hiển thị thay thế trong `flAds`.
+  - Lần chạm đầu tiên mới observe `nativeLanguageClickAdLive`, đúng 1 lần; bấm nhiều lần không observe hay render lại.
+  - Khi `AdsManager.nativeLanguageClickAdLive` có ad, hiển thị thay thế trong `flAds`. Nếu chưa về, lỗi hoặc mất mạng thì giữ native đầu.
   - Kích hoạt cơ chế hiển thị nút Done chậm sau một khoảng thời gian `timeDelayDoneButton` nếu cấu hình cho phép.
 - Nhấn Done: Chuyển đến `MainActivity` (nếu mở từ Setting) hoặc `OnBoardingActivity` (và gán `firstLanguage = false`).
 
@@ -433,8 +433,8 @@ LanguageActivity
   ├─> Đợi 100ms ──> loadNativeLanguageClick() ──> Cập nhật nativeLanguageClickAdLive
   ├─> Đợi 100ms ──> loadNativeOnboarding1() ──> Cập nhật nativeOnboarding1AdLive
   └─> Click chọn ngôn ngữ:
-        └─> Hủy observe nativeLanguageAdLive
-        └─> Observe & hiển thị nativeLanguageClickAdLive
+        └─> nativeLanguageClickAdLive có ad ──> thay native đầu (1 lần)
+        └─> chưa về / lỗi ──> giữ native đầu, về sau thì thay
 
 OnBoardingActivity
   ├─> Đợi 100ms ──> loadNativeOnboarding4() ──> Cập nhật nativeOnboarding4AdLive

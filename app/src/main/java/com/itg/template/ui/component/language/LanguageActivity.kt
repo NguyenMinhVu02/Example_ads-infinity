@@ -49,6 +49,7 @@ class LanguageActivity : BaseActivity<ActivityLanguageBinding>() {
 
     private var shouldDelayDoneButton = true
     private var selectedIso = LanguageData.defaultLanguage.iso
+    private var hasSelectedLanguage = false
 
     private val languageAdapter: LanguageAdapter by lazy {
         LanguageAdapter(
@@ -137,9 +138,12 @@ class LanguageActivity : BaseActivity<ActivityLanguageBinding>() {
     }
 
     private fun listenLanguageClickAd() {
-        AdsManager.nativeLanguageAdLive.removeObservers(this)
+        if (hasSelectedLanguage) return // observe only once, on the first tap
+        hasSelectedLanguage = true
         AdsManager.nativeLanguageClickAdLive.observe(this) { ad ->
-            if (ad != null) showNativeLanguage(ad) else mBinding.flAds.goneView()
+            if (ad == null || !isNetwork()) return@observe // keep the first native
+            AdsManager.nativeLanguageAdLive.removeObservers(this)
+            showNativeLanguage(ad)
         }
     }
 
