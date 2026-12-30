@@ -2,6 +2,7 @@ package com.itg.template.ui.component.onboarding
 
 import android.os.Build
 import androidx.activity.viewModels
+import androidx.core.view.doOnNextLayout
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.CompositePageTransformer
 import androidx.viewpager2.widget.MarginPageTransformer
@@ -13,6 +14,7 @@ import com.itg.template.ads.AdsManager
 import com.itg.template.ads.RemoteConfigUtils
 import com.itg.template.ads.native_confirm_uninstall
 import com.itg.template.ads.native_onboarding_fullscreen_1_3
+import com.itg.template.ads.native_onboarding_fullscreen_2_3
 import com.itg.template.data.event.EventTracking
 import com.itg.template.databinding.ActivityOnboardingBinding
 import com.itg.template.ui.bases.BaseActivity
@@ -36,8 +38,11 @@ class OnBoardingActivity : BaseActivity<ActivityOnboardingBinding>() {
     private val onboardingViewModel by viewModels<OnboardingViewModel>()
     private lateinit var onboardingAdapter: OnboardingAdapter
     private val onboardingItems = mutableListOf<OnboardingItem>()
+    private var isFullFailed = false
+    private var lastEvent: String? = null
 
     override fun initViews() {
+        AdsManager.nativeAdOnBoardingFullLive.value = null // never show the ad of a previous opening
         initPage()
         initOnboardingItems()
         applyUninstallWidgetShortcutsFromRemoteConfig()
@@ -51,8 +56,8 @@ class OnBoardingActivity : BaseActivity<ActivityOnboardingBinding>() {
             AdsManager.loadNativeOnboardingFull(
                 this,
                 appSharedPref.firstOnBoarding,
-                R.layout.layout_native_onboarding_full
-            )
+                R.layout.layout_native_onboarding_full_new
+            ) { ad -> if (ad == null) runOnUiThread { onFullFailed() } }
 
             AdsManager.loadInterOnboarding(this)
 
@@ -96,17 +101,37 @@ class OnBoardingActivity : BaseActivity<ActivityOnboardingBinding>() {
 
         mBinding.viewPager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
             override fun onPageSelected(position: Int) {
-                ITGTrackingHelper.logEvent(when(position){
-                    0 -> { EventTracking.ONBOARDING_FIRST}
-                    1 -> { EventTracking.ONBOARDING_SECOND}
-                    2 -> { EventTracking.ONBOARDING_FULL1}
-                    3 -> { EventTracking.ONBOARDING_THIRD}
-                    4 -> { EventTracking.ONBOARDING_FULL2}
-                    5 -> { EventTracking.ONBOARDING_4th}
-                    else -> EventTracking.ONBOARDING_FIRST
-                }, null)
+                trackPage(position)
+            }
+
+            override fun onPageScrollStateChanged(state: Int) {
+                if (state == ViewPager2.SCROLL_STATE_IDLE) mBinding.viewPager.post { removeFailedFullPage() }
             }
         })
+    }
+
+    private fun trackPage(position: Int) {
+        val event = onboardingAdapter.getItem(position)?.event ?: return
+        if (event == lastEvent) return // same page, only its position changed
+        lastEvent = event
+        ITGTrackingHelper.logEvent(event, null)
+    }
+
+    private fun onFullFailed() {
+        isFullFailed = true
+        removeFailedFullPage()
+    }
+
+    /** Waits for the pager to stop moving; called again when it becomes idle. */
+    private fun removeFailedFullPage() {
+        val viewPager = mBinding.viewPager
+        if (!isFullFailed || isDestroyed || viewPager.scrollState != ViewPager2.SCROLL_STATE_IDLE) return
+        val currentPosition = viewPager.currentItem
+        val removedPosition = onboardingAdapter.removeFullPage()
+        if (removedPosition == -1) return
+        // The next page keeps its faded, shifted look until the transformer runs again.
+        viewPager.doOnNextLayout { viewPager.requestTransform() }
+        if (removedPosition == currentPosition) trackPage(currentPosition)
     }
 
     private fun initOnboardingItems() {
@@ -118,7 +143,8 @@ class OnBoardingActivity : BaseActivity<ActivityOnboardingBinding>() {
                 textButton = R.string.next,
                 imageResId = R.mipmap.ic_launcher,
                 positionIndicator = 0,
-                isHasNativeOnPage1 = true
+                isHasNativeOnPage1 = true,
+                event = EventTracking.ONBOARDING_FIRST
             )
         )
         onboardingItems.add(
@@ -127,9 +153,23 @@ class OnBoardingActivity : BaseActivity<ActivityOnboardingBinding>() {
                 description = R.string.onboarding_title_2,
                 textButton = R.string.next,
                 imageResId = R.mipmap.ic_launcher,
-                positionIndicator = 1
+                positionIndicator = 1,
+                event = EventTracking.ONBOARDING_SECOND
             )
         )
+
+        val fullConfig =
+            if (appSharedPref.firstOnBoarding) AdRemoteConfig.native_onboarding_fullscreen_1_3
+            else AdRemoteConfig.native_onboarding_fullscreen_2_3
+        if (isNetwork(this@OnBoardingActivity) && fullConfig.isEnable
+            && ERainAd.getInstance().getShouldDisplayNativeOnboardingFull1(fullConfig.enableUaCheck))
+            onboardingItems.add(
+                OnboardingItem(
+                    isHasNativeFull = true,
+                    event = EventTracking.ONBOARDING_FULL1
+                )
+            )
+
         onboardingItems.add(
             OnboardingItem(
                 title = R.string.onboarding_title_3,
@@ -137,17 +177,9 @@ class OnBoardingActivity : BaseActivity<ActivityOnboardingBinding>() {
                 textButton = R.string.next,
                 imageResId = R.mipmap.ic_launcher,
                 positionIndicator = 2,
+                event = EventTracking.ONBOARDING_THIRD
             )
         )
-
-        if (isNetwork(this@OnBoardingActivity) && ERainAd.getInstance().getShouldDisplayNativeOnboardingFull1(
-                AdRemoteConfig.native_onboarding_fullscreen_1_3.enableUaCheck))
-            onboardingItems.add(
-                OnboardingItem(
-                    isHasNativeFull = true
-                )
-            )
-
 
         onboardingItems.add(
             OnboardingItem(
@@ -156,7 +188,8 @@ class OnBoardingActivity : BaseActivity<ActivityOnboardingBinding>() {
                 textButton = R.string.next,
                 imageResId = R.mipmap.ic_launcher,
                 positionIndicator = 3,
-                isHasNativeOnPage4 = true
+                isHasNativeOnPage4 = true,
+                event = EventTracking.ONBOARDING_4th
             )
         )
         onboardingAdapter.submitData(onboardingItems)

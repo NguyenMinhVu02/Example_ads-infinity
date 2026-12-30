@@ -4,6 +4,7 @@ import android.os.Parcelable
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import com.itg.template.R
+import com.itg.template.data.event.EventTracking
 import kotlinx.parcelize.Parcelize
 
 @Parcelize
@@ -16,4 +17,5 @@ data class OnboardingItem(
     val isHasNativeOnPage1: Boolean = false,
     val isHasNativeOnPage4: Boolean = false,
     val isHasNativeFull: Boolean = false,
+    val event: String = EventTracking.ONBOARDING_FIRST,
 ): Parcelable

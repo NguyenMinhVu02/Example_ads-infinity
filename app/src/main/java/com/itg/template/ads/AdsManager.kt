@@ -132,7 +132,12 @@ object AdsManager {
         )
     }
 
-    fun loadNativeOnboardingFull(activity: Activity, isFirst: Boolean, layoutRes: Int) {
+    fun loadNativeOnboardingFull(
+        activity: Activity,
+        isFirst: Boolean,
+        layoutRes: Int,
+        onResult: ((ApNativeAd?) -> Unit)? = null,
+    ) {
         val config =
             if (isFirst) AdRemoteConfig.native_onboarding_fullscreen_1_3 else AdRemoteConfig.native_onboarding_fullscreen_2_3
         loadNativeInternal(
@@ -140,7 +145,8 @@ object AdsManager {
             config,
             layoutRes,
             nativeAdOnBoardingFullLive,
-            ERainAd.getInstance().getShouldDisplayNativeOnboardingFull1(config.enableUaCheck)
+            ERainAd.getInstance().getShouldDisplayNativeOnboardingFull1(config.enableUaCheck),
+            onResult
         )
     }
 

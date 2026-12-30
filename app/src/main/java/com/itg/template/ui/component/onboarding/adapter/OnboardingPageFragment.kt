@@ -46,6 +46,7 @@ class OnboardingPageFragment : BaseFragment<FragmentOnboardingPageBinding>() {
         }
         updateLayout()
         if (onboardingItem.isHasNativeFull) {
+            mBinding.layoutContent.invisibleView() // would show through the shimmer
             mBinding.layoutAdsFull.visibleView()
         } else {
             mBinding.layoutAdsFull.invisibleView()
@@ -76,22 +77,16 @@ class OnboardingPageFragment : BaseFragment<FragmentOnboardingPageBinding>() {
 
     private fun renderAd(ad: ApNativeAd?) {
         if (onboardingItem.isHasNativeFull) {
-            if (ad != null) {
-                mBinding.layoutAdsFull.visibleView()
-                mBinding.imgCloseAdsFull.visibleView()
-                mBinding.layoutContent.invisibleView()
-                populateNativeAdView(
-                    requireActivity(),
-                    ad,
-                    mBinding.layoutAdsFull,
-                    mBinding.shimmerAdsFull.shimmerNativeFull
-                )
-            } else {
-                mBinding.layoutContent.visibleView()
-                mBinding.layoutAdsFull.invisibleView()
-                mBinding.layoutAds.invisibleView()
-                mBinding.imgCloseAdsFull.invisibleView()
-            }
+            if (ad == null) return // OnBoardingActivity removes this page when the ad fails
+            mBinding.layoutAdsFull.visibleView()
+            mBinding.imgCloseAdsFull.visibleView()
+            mBinding.layoutContent.invisibleView()
+            populateNativeAdView(
+                requireActivity(),
+                ad,
+                mBinding.layoutAdsFull,
+                mBinding.shimmerAdsFull.shimmerNativeFull
+            )
         } else if (onboardingItem.isHasNativeOnPage1 || onboardingItem.isHasNativeOnPage4) {
             if (ad != null) {
                 mBinding.layoutAds.visibleView()

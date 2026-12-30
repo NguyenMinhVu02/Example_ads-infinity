@@ -21,7 +21,24 @@ class OnboardingAdapter(
         notifyDataSetChanged()
     }
 
+    fun getItem(position: Int): OnboardingItem? = items.getOrNull(position)
+
+    /** Removes the Full page and returns its old position, or -1 when there is none. */
+    fun removeFullPage(): Int {
+        val index = items.indexOfFirst { it.isHasNativeFull }
+        if (index != -1) {
+            items.removeAt(index)
+            notifyItemRemoved(index)
+        }
+        return index
+    }
+
     override fun getItemCount(): Int = items.size
+
+    // Ids follow the page, not its position, so removing a page keeps the others intact.
+    override fun getItemId(position: Int): Long = items[position].hashCode().toLong()
+
+    override fun containsItem(itemId: Long): Boolean = items.any { it.hashCode().toLong() == itemId }
 
     override fun createFragment(position: Int): Fragment {
         return OnboardingPageFragment.newInstance(items[position])

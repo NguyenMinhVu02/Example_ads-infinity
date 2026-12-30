@@ -127,10 +127,11 @@
 │  │    - Trang 1 (Indicator 0): nativeOnboarding1AdLive (Đã load tại  │  │
 │  │      màn LanguageActivity)                                        │  │
 │  │    - Trang 2 (Indicator 1): Không quảng cáo                       │  │
-│  │    - Trang 3 (Indicator 2): Không quảng cáo                       │  │
 │  │    - Trang Fullscreen (Chỉ add nếu mạng OK và config cho phép):   │  │
 │  │      Hiển thị Native Fullscreen (nativeAdOnBoardingFullLive)      │  │
+│  │    - Trang 3 (Indicator 2): Không quảng cáo                       │  │
 │  │    - Trang 4/Trang cuối (Indicator 3): nativeOnboarding4AdLive    │  │
+│  │    - Ad Full lỗi: bỏ trang Full (không giới hạn thời gian chờ)    │  │
 │  │    → Tổng số trang là 4 (nếu tắt Full) hoặc 5 (nếu bật Full)      │  │
 │  └───────────────────────────────────────────────────────────────────┘  │
 │                                │                                         │
@@ -325,7 +326,7 @@
 | **T7** | LanguageActivity | Click ngôn ngữ: Show Click Ad | `native_language_1/2_click` | Hủy observe ad chính, observe & show click ad |
 | **T8** | OnBoardingActivity | Tải Ads sau 100ms delay | `native_onboarding_1_4/2_4`, `fullscreen_1_3/2_3`, `inter_onboarding` | Đang tải trong background |
 | **T9** | OnBoarding - Page 1 | Observe + Hiển thị Native Onboarding 1 | `native_onboarding_1_1/2_1` | Render ad trên page 1 (được load từ T5) |
-| **T10** | OnBoarding - Page 2 & 3 | Hiển thị nội dung thông thường | - | Không chứa quảng cáo |
+| **T10** | OnBoarding - Page 2 & 3 (Page Full nằm giữa) | Hiển thị nội dung thông thường | - | Không chứa quảng cáo |
 | **T11** | OnBoarding - Page Full | Observe + Hiển thị Native Fullscreen | `fullscreen_1_3/2_3` | Trình diễn toàn màn hình (nếu được kích hoạt ở T8) |
 | **T12** | OnBoarding - Page 4 | Observe + Hiển thị Native Onboarding 4 | `native_onboarding_1_4/2_4` | Render ad trên page cuối (được load từ T8) |
 | **T13** | OnBoardingActivity | Click Next cuối: Show Inter Onboarding | `inter_onboarding` | Show ad (nếu ready), đóng quảng cáo chuyển tiếp MainActivity |
@@ -381,8 +382,8 @@
 - Khởi tạo danh sách các Slide trong ViewPager2:
   - Slide 1: Bật cờ `isHasNativeOnPage1 = true`.
   - Slide 2: Slide thường.
+  - Slide Fullscreen (Chỉ được thêm vào danh sách nếu có mạng, unit `fullscreen_1_3 / 2_3` tương ứng đang bật (`isEnable`) và UaCheck qua `getShouldDisplayNativeOnboardingFull1(config.enableUaCheck)` thỏa mãn): Bật cờ `isHasNativeFull = true`.
   - Slide 3: Slide thường.
-  - Slide Fullscreen (Chỉ được thêm vào danh sách nếu có mạng và UaCheck qua `getShouldDisplayNativeOnboardingFull1(config.enableUaCheck)` thỏa mãn): Bật cờ `isHasNativeFull = true`.
   - Slide 4 (Slide cuối): Bật cờ `isHasNativeOnPage4 = true`.
 
 **Hiển thị trang (OnboardingPageFragment):**
@@ -391,7 +392,7 @@
   - Nếu trang có `isHasNativeOnPage4` -> Observe `nativeOnboarding4AdLive`.
   - Nếu trang có `isHasNativeFull` -> Observe `nativeAdOnBoardingFullLive`.
 - Khi nhận được dữ liệu quảng cáo (LiveData):
-  - Trang Fullscreen: Nếu quảng cáo sẵn sàng, ẩn toàn bộ UI nội dung slide, hiển thị quảng cáo chiếm toàn màn hình kèm nút Đóng quảng cáo. Nếu không sẵn sàng, hiển thị lại UI nội dung trang bình thường.
+  - Trang Fullscreen: Nếu quảng cáo sẵn sàng, ẩn toàn bộ UI nội dung slide, hiển thị quảng cáo chiếm toàn màn hình kèm nút Đóng quảng cáo. Mỗi lần mở Onboarding đều xóa quảng cáo Full cũ và tải mới. Trong lúc chờ chỉ hiện shimmer, không giới hạn thời gian chờ. Nếu quảng cáo lỗi, `OnBoardingActivity` bỏ trang này và trang kế tiếp thay vào chỗ đó (đang vuốt dở thì chờ vuốt xong mới bỏ).
   - Trang thường (Page 1 & 4): Hiển thị nội dung trang kết hợp hiển thị quảng cáo Native dạng trung bình (`shimmerNativeMedium`) ở phía dưới.
   - Các trang không cấu hình quảng cáo: Chỉ hiển thị nội dung slide.
 
