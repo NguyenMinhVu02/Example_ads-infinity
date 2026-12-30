@@ -212,7 +212,7 @@ class MainActivity : BaseActivityWithBanner<ActivityMainBinding>() {
             }, 2000)
         }
         mBinding.btnShowInterWelcome.click {
-            AdsManager.showInterWelcome(this, ignoreLimit = true) {
+            AdsManager.showInterWelcome(this) {
                 Timber.d("Inter Welcome shown or skipped")
                 mBinding.tvInterWelcomeStatus.text = "Shown – reloading…"
                 AdsManager.loadInterWelcome(this, ignoreLimit = true)

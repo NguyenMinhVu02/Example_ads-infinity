@@ -18,7 +18,7 @@ object ResumeAdsEntryRule {
         val canUseOpenResume = AdRemoteConfig.open_resume.isEnable
         if (canUseOpenResume) return ResumeAdsEntryMode.OPEN_RESUME
 
-        val canUseWelcome = AdRemoteConfig.native_welcome.isEnable && AdRemoteConfig.inter_welcome.isEnable
+        val canUseWelcome = AdRemoteConfig.native_welcome.isEnable || AdRemoteConfig.inter_welcome.isEnable
         return if (canUseWelcome) ResumeAdsEntryMode.WELCOME else ResumeAdsEntryMode.NONE
     }
 

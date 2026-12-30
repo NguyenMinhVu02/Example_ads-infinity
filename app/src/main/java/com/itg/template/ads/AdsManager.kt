@@ -6,6 +6,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
+import android.os.SystemClock
 import android.view.LayoutInflater
 import android.widget.FrameLayout
 import androidx.appcompat.app.AppCompatActivity
@@ -14,6 +15,7 @@ import com.ads.module.ads.ERainAd
 import com.ads.module.ads.wrapper.ApInterstitialAd
 import com.ads.module.ads.wrapper.ApNativeAd
 import com.ads.module.ads.wrapper.ApRewardAd
+import com.ads.module.ads.wrapper.StatusAd
 import com.ads.module.billing.AppPurchase
 import com.ads.module.funtion.AdCallback
 import com.ads.module.funtion.AdType
@@ -41,13 +43,13 @@ object AdsManager {
     val nativeWelcomeAdLive = MutableLiveData<ApNativeAd?>()
     val nativePermissionAdLive = MutableLiveData<ApNativeAd?>()
     val nativeHomeAdLive = MutableLiveData<ApNativeAd?>()
-    var interWelcomeAdLive = MutableLiveData<ApInterstitialAd?>()
     // Auto-resolve config for each loaded native ad
     private val adConfigMap = mutableMapOf<ApNativeAd, AdUnitConfig>()
     fun getAdConfig(ad: ApNativeAd): AdUnitConfig? = adConfigMap[ad]
 
     private var interSplashAd: ApInterstitialAd? = null
     private var interOnboarding: ApInterstitialAd? = null
+    private var interWelcomeAd: ApInterstitialAd? = null
 
     private var rewardExample :RewardedAd? = null
 
@@ -57,6 +59,7 @@ object AdsManager {
         layoutRes: Int,
         liveData: MutableLiveData<ApNativeAd?>,
         shouldDisplay: Boolean = true,
+        onResult: ((ApNativeAd?) -> Unit)? = null,
     ) {
         if (!config.isEnable
             || AppPurchase.getInstance().isPurchased(activity)
@@ -64,6 +67,7 @@ object AdsManager {
             || !shouldDisplay
         ) {
             liveData.postValue(null)
+            onResult?.invoke(null)
             return
         }
         ERainAd.getInstance()
@@ -72,11 +76,13 @@ object AdsManager {
                     super.onNativeAdLoaded(nativeAd)
                     adConfigMap[nativeAd] = config
                     liveData.postValue(nativeAd)
+                    onResult?.invoke(nativeAd)
                 }
 
                 override fun onAdFailedToLoad(adError: LoadAdError?) {
                     super.onAdFailedToLoad(adError)
                     liveData.postValue(null)
+                    onResult?.invoke(null)
                 }
             })
     }
@@ -191,14 +197,56 @@ object AdsManager {
         )
     }
 
+    // ---------------- Welcome back ----------------
+
+    /** Native welcome kept between Welcome visits; [loadedAt] limits its age. */
+    private class NativeWelcomeSlot(val ad: ApNativeAd, val loadedAt: Long)
+
+    private const val NATIVE_WELCOME_MAX_AGE_MS = 55 * 60 * 1000L
+    private const val NATIVE_WELCOME_LOAD_TIMEOUT_MS = 30 * 1000L
+    private var nativeWelcomeSlot: NativeWelcomeSlot? = null
+    private var nativeWelcomeLoadingSince = 0L
+
+    /**
+     * Loads only when Welcome opens. A loaded ad that was not shown yet is reused on the next
+     * visit; once shown (AD_RENDER_SUCCESS) or older than 55 min, a new one is loaded.
+     */
     fun loadNativeWelcome(activity: Activity, layoutRes: Int) {
+        val config = AdRemoteConfig.native_welcome
+        val shouldDisplay = ERainAd.getInstance().getShouldDisplayNativeWelcomeBack(config.enableUaCheck)
+        if (!config.isEnable || AppPurchase.getInstance().isPurchased(activity) || !shouldDisplay) {
+            nativeWelcomeSlot = null
+            nativeWelcomeAdLive.value = null
+            return
+        }
+        val now = SystemClock.elapsedRealtime()
+        // A load is in flight: its result arrives through nativeWelcomeAdLive.
+        if (nativeWelcomeLoadingSince != 0L && now - nativeWelcomeLoadingSince < NATIVE_WELCOME_LOAD_TIMEOUT_MS) return
+        val slot = nativeWelcomeSlot
+        if (slot != null && !slot.ad.isNotReady && slot.ad.status != StatusAd.AD_RENDER_SUCCESS
+            && now - slot.loadedAt < NATIVE_WELCOME_MAX_AGE_MS
+        ) {
+            nativeWelcomeAdLive.value = slot.ad
+            return
+        }
+        nativeWelcomeSlot = null
+        nativeWelcomeAdLive.value = null
+        nativeWelcomeLoadingSince = now
         loadNativeInternal(
-            activity,
-            AdRemoteConfig.native_welcome,
-            layoutRes,
-            nativeWelcomeAdLive,
-            ERainAd.getInstance().getShouldDisplayNativeWelcomeBack(AdRemoteConfig.native_welcome.enableUaCheck)
+            activity, config, layoutRes, nativeWelcomeAdLive, shouldDisplay,
+            onResult = { ad ->
+                nativeWelcomeLoadingSince = 0L
+                nativeWelcomeSlot = ad?.let { NativeWelcomeSlot(it, SystemClock.elapsedRealtime()) }
+            }
         )
+    }
+
+    /** True while a native welcome request is in flight (Welcome keeps its shimmer). */
+    fun isNativeWelcomeLoading(): Boolean = nativeWelcomeLoadingSince != 0L
+
+    /** Called after the native welcome is rendered, so the next visit loads a new ad. */
+    fun markNativeWelcomeShown(ad: ApNativeAd) {
+        ad.status = StatusAd.AD_RENDER_SUCCESS
     }
 
     // ── Dashboard / Test helpers (ignore shouldDisplay) ──
@@ -268,55 +316,36 @@ object AdsManager {
     }
 
     fun loadInterWelcome(context: Context, ignoreLimit: Boolean = false) {
-        val cached = interWelcomeAdLive.value?.takeIf { it.isReady }
-        val request = MutableLiveData<ApInterstitialAd?>()
-        interWelcomeAdLive = request
-        fun emit(ad: ApInterstitialAd?) {
-            request.value = ad
-        }
         val config = AdRemoteConfig.inter_welcome
+
         if (!config.isEnable
             || AppPurchase.getInstance().isPurchased(context)
-            || (!ignoreLimit && !ERainAd.getInstance()
-                .getShouldDisplayInterWelcomeBack(config.enableUaCheck))
+            || (!ignoreLimit && !ERainAd.getInstance().getShouldDisplayInterWelcomeBack(config.enableUaCheck))
         ) {
-            emit(null)
+            interWelcomeAd = null
             return
         }
-        if (cached != null) {
-            emit(cached)
+        if (interWelcomeAd?.isReady == true) {
             return
         }
-        var loaded: ApInterstitialAd? = null
-        loaded = ERainAd.getInstance().getInterstitialAds(context, config.id, object : AdCallback() {
-            override fun onApInterstitialLoad(apInterstitialAd: ApInterstitialAd?) {
-                super.onApInterstitialLoad(apInterstitialAd)
-                emit(apInterstitialAd ?: loaded)
-            }
-
-            override fun onAdFailedToLoad(adError: LoadAdError?) {
-                super.onAdFailedToLoad(adError)
-                emit(null)
-            }
-        })
-        if (loaded?.isReady == true) emit(loaded)
+        interWelcomeAd =
+            ERainAd.getInstance().getInterstitialAds(context, config.id, object : AdCallback() {})
     }
 
-    fun showInterWelcome(context: Context, ignoreLimit: Boolean = false, onAction: () -> Unit) {
-        val interstitial = interWelcomeAdLive.value
-        val allowShow = ignoreLimit || ERainAd.getInstance()
-            .getShouldDisplayInterWelcomeBack(AdRemoteConfig.inter_welcome.enableUaCheck)
+    /** True when Welcome can show Start right away instead of waiting for the interstitial. */
+    fun isInterWelcomeReady(): Boolean = interWelcomeAd?.isReady == true
+
+    fun showInterWelcome(context: Context, onAction: () -> Unit) {
+        val interstitial = interWelcomeAd
         if (interstitial != null && interstitial.isReady && !AppPurchase.getInstance()
-                .isPurchased(context) && allowShow
+                .isPurchased(context)
         ) {
-            ERainAd.getInstance()
-                .forceShowInterstitial(context, interstitial, object : AdCallback() {
-                    override fun onNextAction() {
-                        super.onNextAction()
-                        interWelcomeAdLive = MutableLiveData()
-                        onAction()
-                    }
-                }, false)
+            ERainAd.getInstance().forceShowInterstitial(context, interstitial, object : AdCallback() {
+                override fun onNextAction() {
+                    super.onNextAction()
+                    onAction()
+                }
+            }, true)
         } else {
             onAction()
         }
@@ -449,7 +478,8 @@ object AdsManager {
         nativeSurveyAdLive.postValue(null)
         nativeConfirmUninstallAdLive.postValue(null)
         nativeWelcomeAdLive.postValue(null)
-        interWelcomeAdLive = MutableLiveData()
+        nativeWelcomeSlot = null
+        interWelcomeAd = null
         interSplashAd = null
         interOnboarding = null
     }

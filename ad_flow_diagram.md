@@ -410,8 +410,8 @@
 
 **Load và Show trong WelcomeActivity:**
 - Ngay khi onCreate() / initViews():
-  - Gọi `AdsManager.loadNativeWelcome(...)` để tải Native Welcome (gated bởi SDK UA check).
-  - Gọi `AdsManager.loadInterWelcome(...)` để tải Inter Welcome.
+  - Gọi `AdsManager.loadNativeWelcome(...)` để tải Native Welcome (gated bởi SDK UA check). Native đã tải nhưng chưa hiển thị được dùng lại ở lần mở sau (tối đa 55 phút).
+  - Gọi `AdsManager.loadInterWelcome(...)` để tải Inter Welcome (bỏ qua nếu đã có sẵn; sau khi show, SDK tự tải inter cho lần sau).
 - Hiển thị:
   - Theo dõi LiveData `nativeWelcomeAdLive`. Khi quảng cáo sẵn sàng (non-null), gọi `populateNativeAdView` render vào container `frAds` (với shimmerNativeLarge). Nếu null hoặc mất mạng, ẩn container quảng cáo.
 - Chuyển tiếp:

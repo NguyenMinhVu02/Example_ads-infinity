@@ -26,7 +26,7 @@ class WelcomeActivity : BaseActivity<ActivityWelcomeBinding>() {
     }
 
     fun stateUi(){
-        showStart(ready = false)
+        showStart(ready = AdsManager.isInterWelcomeReady())
         mBinding.btnStart.postDelayed(
             { showStart(ready = true) },
             AppConstants.DEFAULT_TIME_DELAY_LOAD_INTER_WELCOME
@@ -35,7 +35,6 @@ class WelcomeActivity : BaseActivity<ActivityWelcomeBinding>() {
 
     override fun observerData() {
         AdsManager.nativeWelcomeAdLive.observe(this) { renderWelcomeAd(it) }
-        AdsManager.interWelcomeAdLive.observe(this) { showStart(ready = true) }
     }
 
     override fun onClickViews() {
@@ -62,7 +61,11 @@ class WelcomeActivity : BaseActivity<ActivityWelcomeBinding>() {
     }
 
     private fun renderWelcomeAd(ad: ApNativeAd?) {
+        if (ad == null && AdsManager.isNativeWelcomeLoading()) {
+            return // request in flight: keep the shimmer
+        }
         if (ad == null || !isNetwork()) {
+            mBinding.frAds.removeAllViews()
             mBinding.frAds.goneView()
             return
         }
@@ -72,5 +75,6 @@ class WelcomeActivity : BaseActivity<ActivityWelcomeBinding>() {
             ad,
             mBinding.frAds,
             mBinding.shimmerAds.shimmerNativeLarge)
+        AdsManager.markNativeWelcomeShown(ad)
     }
 }
