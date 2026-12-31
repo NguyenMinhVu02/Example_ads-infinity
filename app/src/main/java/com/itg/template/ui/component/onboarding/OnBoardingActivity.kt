@@ -56,7 +56,7 @@ class OnBoardingActivity : BaseActivity<ActivityOnboardingBinding>() {
             AdsManager.loadNativeOnboardingFull(
                 this,
                 appSharedPref.firstOnBoarding,
-                R.layout.layout_native_onboarding_full_new
+                R.layout.layout_native_onboarding_full
             ) { ad -> if (ad == null) runOnUiThread { onFullFailed() } }
 
             AdsManager.loadInterOnboarding(this)
